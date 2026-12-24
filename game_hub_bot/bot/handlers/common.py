@@ -191,18 +191,19 @@ async def cmd_admin(message: Message) -> None:
         )
         return
 
-    if not settings.webapp_url:
+    webapp_url = settings.normalized_webapp_url
+    if not webapp_url:
         await message.answer("Admin Panel Mini App uchun .env da WEBAPP_URL sozlanmagan.")
         return
 
-    sep = "&" if "?" in settings.webapp_url else "?"
+    sep = "&" if "?" in webapp_url else "?"
     kb = InlineKeyboardMarkup(
         inline_keyboard=[
             [
                 InlineKeyboardButton(
                     text="Admin Panel (Mini App)",
                     web_app=WebAppInfo(
-                        url=f"{settings.webapp_url}{sep}admin=1&user_id={user_id}"
+                        url=f"{webapp_url}{sep}admin=1&user_id={user_id}"
                     ),
                 )
             ]

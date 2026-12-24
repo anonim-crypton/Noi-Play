@@ -113,7 +113,7 @@ def build_dm_welcome_keyboard(
         ]
     )
     if is_admin:
-        webapp_url = get_settings().webapp_url
+        webapp_url = get_settings().normalized_webapp_url
         if webapp_url:
             sep = "&" if "?" in webapp_url else "?"
             rows.append(

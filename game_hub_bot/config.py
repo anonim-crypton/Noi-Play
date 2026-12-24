@@ -53,6 +53,16 @@ class Settings(BaseSettings):
                 ids.add(int(s))
         return ids
 
+    @property
+    def normalized_webapp_url(self) -> Optional[str]:
+        """Return WEBAPP_URL guaranteed to have an https:// scheme."""
+        url = (self.webapp_url or "").strip().rstrip("/")
+        if not url:
+            return None
+        if not url.startswith(("http://", "https://")):
+            url = f"https://{url}"
+        return url
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
@@ -68,11 +78,12 @@ def build_miniapp_url(bot_username: str, chat_id: int) -> Optional[str]:
       t.me/{bot}?startapp={chat_id} configured via @BotFather -> Configure Mini App!
     """
     settings = get_settings()
+    base_url = settings.normalized_webapp_url
     if settings.webapp_short_name and settings.webapp_short_name.lower() != "main" and bot_username:
         return f"https://t.me/{bot_username}/{settings.webapp_short_name}?startapp={chat_id}"
-    if settings.webapp_url and bot_username:
+    if base_url and bot_username:
         return f"https://t.me/{bot_username}?startapp={chat_id}"
-    if settings.webapp_url:
-        sep = "&" if "?" in settings.webapp_url else "?"
-        return f"{settings.webapp_url}{sep}chat_id={chat_id}"
+    if base_url:
+        sep = "&" if "?" in base_url else "?"
+        return f"{base_url}{sep}chat_id={chat_id}"
     return None
