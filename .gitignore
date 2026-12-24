@@ -1,0 +1,21 @@
+# Secrets & Environment
+.env
+.env.local
+.env.*.local
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.db
+*.sqlite
+*.sqlite3
+.pytest_cache/
+
+# Node / Frontend
+webapp/frontend/node_modules/
+game_hub_bot/webapp/frontend/node_modules/
+.DS_Store
+Thumbs.db

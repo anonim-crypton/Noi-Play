@@ -1,0 +1,11 @@
+services:
+  noi-play:
+    build: .
+    container_name: noi-play-bot
+    restart: unless-stopped
+    env_file:
+      - game_hub_bot/.env
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/app/data
