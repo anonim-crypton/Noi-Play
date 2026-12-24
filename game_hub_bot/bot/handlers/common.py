@@ -6,15 +6,16 @@ import logging
 from aiogram import F, Router
 from aiogram.enums import ChatType
 from aiogram.exceptions import TelegramBadRequest
-from aiogram.filters import Command, CommandStart
+from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.callbacks import LobbyCB
-from bot.handlers.lobby import open_group_game_menu
-from bot.keyboards import build_dm_welcome_keyboard, build_rules_menu_keyboard
+from bot.handlers.lobby import open_group_game_menu, render_lobby_text
+from bot.keyboards import build_dm_welcome_keyboard, build_lobby_keyboard, build_rules_menu_keyboard
 from config import get_settings
 from core.manager import GameManager
+from core.models import Player
 from core.registry import GameRegistry
 from db.repositories import GameRepository
 
@@ -53,19 +54,122 @@ async def cmd_start(
         f"👋 Salom, <b>{html.escape(user.full_name)}</b>!\n\n"
         "Men <b>O‘yin Markazi Boti</b>man — guruhlarda do‘stlar bilan 100% guruh ichida "
         "o‘ynaladigan 6 ta qiziqarli o‘yin to‘plami!\n\n"
-        "🎲 <b>O‘yinlar:</b>\n"
-        "• 🧭 Interaktiv Kvest\n"
-        "• 🔫 Qaltis O‘q\n"
-        "• 📦 Qora Auksion\n"
-        "• 🎭 Kamchilik Qoidasi\n"
-        "• 🕵️ Chalkash Josus\n"
-        "• 💰 Oltin Seyf\n\n"
-        "Meni guruhingizga qo‘shing va /play yoki /start buyrug‘ini bering!",
+        "🎲 <b>O‘yinlar (tezkor buyruqlar):</b>\n"
+        "• /start1 — 🧭 Interaktiv Kvest\n"
+        "• /start2 — 🔫 Qaltis O‘q (Qurol o‘yini)\n"
+        "• /start3 — 📦 Qora Auksion\n"
+        "• /start4 — 🎭 Kamchilik Qoidasi\n"
+        "• /start5 — 🕵️ Chalkash Josus\n"
+        "• /start6 — 💰 Oltin Seyf\n\n"
+        "Meni guruhingizga qo‘shing va /start yoki /start1–/start6 buyrug‘ini bering!",
         reply_markup=build_dm_welcome_keyboard(
             bot_username, is_admin=is_admin, admin_user_id=user.id
         ),
         parse_mode="HTML",
     )
+
+
+QUICK_START_GAMES: dict[str, str] = {
+    "start1": "quest",
+    "start2": "buckshot",
+    "start3": "auction",
+    "start4": "minority",
+    "start5": "spy",
+    "start6": "vault",
+}
+
+
+@router.message(Command("start1", "start2", "start3", "start4", "start5", "start6"))
+async def cmd_quick_start_game(
+    message: Message,
+    command: CommandObject,
+    manager: GameManager,
+    session: AsyncSession,
+) -> None:
+    """Quick-launch a specific game lobby directly via /start1..start6."""
+    if message.from_user is None:
+        return
+
+    cmd_name = (command.command or "").lower()
+    game_code = QUICK_START_GAMES.get(cmd_name)
+    if not game_code:
+        return
+
+    game_cls = GameRegistry.get(game_code)
+    if game_cls is None:
+        return
+    meta = game_cls.meta
+    user = message.from_user
+
+    await GameRepository.upsert_user(
+        session=session,
+        user_id=user.id,
+        full_name=user.full_name,
+        username=user.username,
+        dm_enabled=True if message.chat.type == ChatType.PRIVATE else None,
+    )
+
+    if message.chat.type == ChatType.PRIVATE:
+        await session.commit()
+        me = await message.bot.get_me()
+        bot_username = me.username or ""
+        kb = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text="Guruhga qo‘shish",
+                        url=f"https://t.me/{bot_username}?startgroup=true",
+                    )
+                ]
+            ]
+        )
+        await message.answer(
+            f"{meta.emoji} <b>/{cmd_name} — {html.escape(meta.name)}</b>\n"
+            f"<i>{html.escape(meta.short_desc)}</i>\n\n"
+            f"👥 O‘yinchilar: {meta.min_players}–{meta.max_players} ta\n\n"
+            f"<b>Qoidalar:</b>\n{meta.rules_uz}\n\n"
+            f"<i>Bu o‘yinni boshlash uchun guruh ichida /{cmd_name} buyrug‘ini bering!</i>",
+            reply_markup=kb,
+            parse_mode="HTML",
+        )
+        return
+
+    chat_id = message.chat.id
+    chat_title = message.chat.title or "Guruh"
+    await GameRepository.upsert_group(session=session, group_id=chat_id, title=chat_title)
+    await session.commit()
+
+    me = await message.bot.get_me()
+    bot_username = me.username or ""
+
+    async with manager.get_lock(chat_id):
+        if manager.has_session(chat_id):
+            await message.answer(
+                "⚠️ Bu guruhda hozir faol lobbi yoki o‘yin ketmoqda!\n"
+                "To‘xtatish uchun /stop buyrug‘idan foydalaning.",
+                parse_mode="HTML",
+            )
+            return
+
+        lobby = manager.create_lobby(
+            chat_id=chat_id,
+            chat_title=chat_title,
+            host=Player(
+                user_id=user.id,
+                full_name=user.full_name,
+                username=user.username,
+            ),
+            game_code=meta.code,
+            bot=message.bot,
+            bot_username=bot_username,
+        )
+        sent = await message.answer(
+            text=render_lobby_text(lobby, meta),
+            reply_markup=build_lobby_keyboard(lobby, meta),
+            parse_mode="HTML",
+            disable_web_page_preview=True,
+        )
+        lobby.lobby_msg_id = sent.message_id
 
 
 @router.message(Command("admin"))

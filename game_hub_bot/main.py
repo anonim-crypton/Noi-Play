@@ -23,7 +23,14 @@ from webapp import create_webapp
 async def set_bot_commands(bot: Bot) -> None:
     """Register Uzbek bot slash commands in Telegram menu."""
     commands = [
-        BotCommand(command="play", description="O‘yin tanlash va lobbi ochish"),
+        BotCommand(command="start", description="O‘yinlar menyusini ochish"),
+        BotCommand(command="start1", description="Interaktiv Kvest"),
+        BotCommand(command="start2", description="Qaltis O‘q (Qurol o‘yini)"),
+        BotCommand(command="start3", description="Qora Auksion"),
+        BotCommand(command="start4", description="Kamchilik Qoidasi"),
+        BotCommand(command="start5", description="Chalkash Josus"),
+        BotCommand(command="start6", description="Oltin Seyf"),
+        BotCommand(command="play", description="O‘yin tanlash menyusi"),
         BotCommand(command="rules", description="Barcha o‘yinlar qoidalari"),
         BotCommand(command="top", description="Guruh peshqadamlari (TOP 10)"),
         BotCommand(command="profile", description="Shaxsiy statistika va unvonlar"),
