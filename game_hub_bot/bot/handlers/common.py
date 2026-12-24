@@ -180,7 +180,15 @@ async def cmd_admin(message: Message) -> None:
 
     user_id = message.from_user.id
     settings = get_settings()
-    if user_id not in settings.get_admin_ids():
+    admin_ids = settings.get_admin_ids()
+    if user_id not in admin_ids:
+        logger.info("Admin access denied for user_id=%s (configured=%s)", user_id, admin_ids)
+        await message.answer(
+            f"⛔ Sizda admin ruxsati yo‘q.\n"
+            f"Sizning Telegram ID: <code>{user_id}</code>\n"
+            f"<i>Admin bo‘lsangiz, Railway Variables da <code>ADMIN_IDS={user_id}</code> qilib saqlang.</i>",
+            parse_mode="HTML",
+        )
         return
 
     if not settings.webapp_url:
