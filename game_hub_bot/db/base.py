@@ -17,8 +17,32 @@ class Base(DeclarativeBase):
     """Base class for all SQLAlchemy ORM models."""
 
 
+def normalize_database_url(raw_url: str) -> str:
+    """Normalize Railway/Neon/Supabase URLs so SQLAlchemy asyncpg/aiosqlite always parses them."""
+    url = (raw_url or "").strip()
+    if url.startswith("psql "):
+        url = url[5:].strip()
+    if (url.startswith("'") and url.endswith("'")) or (
+        url.startswith('"') and url.endswith('"')
+    ):
+        url = url[1:-1].strip()
+    if not url:
+        return "sqlite+aiosqlite:///./game_hub.db"
+    if url.startswith("postgres://"):
+        url = "postgresql+asyncpg://" + url[len("postgres://") :]
+    elif url.startswith("postgresql://"):
+        url = "postgresql+asyncpg://" + url[len("postgresql://") :]
+    if "postgresql+asyncpg://" in url:
+        url = url.replace("sslmode=require", "ssl=require")
+        url = url.replace("&channel_binding=require", "").replace(
+            "?channel_binding=require&", "?"
+        ).replace("?channel_binding=require", "")
+    return url
+
+
 def create_engine_from_url(database_url: str) -> AsyncEngine:
     """Create an async SQLAlchemy engine compatible with SQLite and PostgreSQL."""
+    database_url = normalize_database_url(database_url)
     kwargs: dict[str, Any] = {"echo": False}
     if database_url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
